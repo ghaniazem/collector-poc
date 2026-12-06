@@ -40,17 +40,21 @@
 
 \- SonarCloud : la première analyse automatique échoue car le dépôt n'a pas encore de code (normal).
 
+- IntelliJ : « Unable to create injector (Guice) » au chargement Maven, car le wrapper utilise Maven 3.10.2, non supporté par l'IDE → Maven home = Bundled dans IntelliJ, mvnw en ligne de commande.
+
+- Package généré par start.spring.io = com.example.rest_service (tiret bas) → lignes package adaptées.
+
+- Git « dubious ownership » : dépôt cloné depuis un terminal administrateur → `git config --global --add safe.directory D:/Bloc/collector-poc` ; ne plus ouvrir les terminaux en administrateur.
+
+- Avertissements LF/CRLF au `git add` : sans conséquence (fins de ligne Windows/Linux).
 
 
-\### Décisions
-
-\- Java 17 conservé : version LTS compatible Spring Boot, évite un conflit avec l'installation existante.
-
-\- Aucune ressource Azure créée avant février pour préserver le crédit.
-
-
+### Décisions
+- Plan A (Spring Boot) retenu, point d'étape le 20/12/2026.
+- Java 17 (LTS) conservé plutôt que 21 : compatible Spring Boot, évite un conflit d'installation.
+- Aucune ressource Azure avant février, pour préserver le crédit.
 
 \### Temps passé
 
-\- 3 h
+\- 4 h
 
