@@ -1,0 +1,19 @@
+# compose.yaml : la "recette" Docker Compose de l'expérimentation articles-jpa.
+# Elle décrit le(s) conteneur(s) à lancer avec une seule commande : docker compose up -d
+
+services:                          # liste des services = des conteneurs à démarrer
+  postgres:                        # nom logique du service (c'est nous qui le choisissons)
+    image: postgres:16             # image officielle PostgreSQL, version 16 (téléchargée depuis Docker Hub)
+    container_name: articles-db    # nom du conteneur, visible dans Docker Desktop
+    environment:                   # variables lues par l'image au TOUT PREMIER démarrage
+      POSTGRES_DB: articles        # crée une base de données nommée "articles"
+      POSTGRES_USER: collector     # crée un utilisateur "collector"
+      POSTGRES_PASSWORD: collector # son mot de passe : acceptable en bac à sable, JAMAIS en production
+    ports:
+      - "5433:5432"                # "port de ton PC : port dans le conteneur" -> Java pourra joindre localhost:5432
+    volumes:
+      - articles-data:/var/lib/postgresql/data  # les données sont rangées dans un volume Docker :
+                                                # elles survivent si le conteneur est arrêté ou supprimé
+
+volumes:
+  articles-data:                   # déclaration du volume nommé utilisé ci-dessus
