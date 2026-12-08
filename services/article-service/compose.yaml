@@ -1,0 +1,26 @@
+# Description des conteneurs Docker nécessaires au développement local d'article-service.
+services:
+  # Nom logique du service dans ce fichier (utilisé par les commandes docker compose).
+  article-db:
+    # Image officielle PostgreSQL, version 16 (la même qu'à l'étape 2).
+    image: postgres:16
+    # Nom du conteneur affiché dans Docker Desktop et utilisé par "docker exec".
+    container_name: article-service-db
+    # Variables lues par l'image postgres au PREMIER démarrage pour créer la base.
+    environment:
+      # Nom de la base créée automatiquement.
+      POSTGRES_DB: articles
+      # Utilisateur propriétaire de la base.
+      POSTGRES_USER: collector
+      # Mot de passe : ${DB_PASSWORD} est remplacé par la valeur du fichier .env (jamais poussé sur GitHub).
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    # "port de ton PC : port dans le conteneur". On parle au port 5434 de Windows, qui renvoie vers le 5432 du conteneur.
+    ports:
+      - "5434:5432"
+    # Volume nommé : les données survivent à l'arrêt ou à la suppression du conteneur.
+    volumes:
+      - article-service-data:/var/lib/postgresql/data
+
+# Déclaration du volume nommé utilisé plus haut (Docker le crée et le gère).
+volumes:
+  article-service-data:
