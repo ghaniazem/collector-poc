@@ -98,4 +98,20 @@ class ArticleServiceTest {
         // Et on n'a rien enregistré par erreur.
         verify(articleRepository, never()).save(any());
     }
+
+    @Test
+    void creer_moderationSignale_articleEnAttenteAvecMotif() {
+        // GIVEN : la modération signale un prix aberrant (backlog US-05 CA1)...
+        when(moderationClient.verifier(any(), any(), any()))
+                .thenReturn(new DecisionModeration(Verdict.SIGNALE, "prix à vérifier"));
+        // ...et le repository renvoie l'article qu'on lui donne.
+        when(articleRepository.save(any(Article.class))).thenAnswer(appel -> appel.getArgument(0));
+
+        // WHEN
+        ArticleResponse reponse = articleService.creer(requete);
+
+        // THEN : l'article n'est PAS publié : il attend une vérification humaine, avec la raison.
+        assertThat(reponse.statut()).isEqualTo(StatutArticle.EN_ATTENTE);
+        assertThat(reponse.motif()).isEqualTo("prix à vérifier");
+    }
 }

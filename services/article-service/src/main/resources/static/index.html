@@ -1,40 +1,88 @@
 <!DOCTYPE html>
-<!-- Page de démonstration du POC Collector (US-09).
-     Ce fichier est servi par Spring Boot lui-même : tout ce qui est dans src/main/resources/static/
-     est accessible directement depuis le navigateur (http://localhost:8080/ ou /index.html).
-     Pas de framework : du HTML, un peu de CSS et du JavaScript "à la main". -->
+<!-- Page de démonstration du POC Collector (US-09), version étape 4.
+     Servie par article-service : src/main/resources/static/index.html -> http://localhost:8080/
+     Nouveautés de l'étape 4 :
+       1. boutons "Remplir : Marie / Paul / Julie / Invalide" pour une démo sans faute de frappe ;
+       2. message de résultat COLORÉ selon le statut (vert PUBLIE, rouge REJETE, orange EN_ATTENTE) ;
+       3. schéma "Ce qui s'est passé" : le parcours page -> article-service -> moderation-service -> base ;
+       4. panneau "Mes annonces envoyées" : le vendeur voit aussi ses annonces rejetées ou en attente ;
+       5. identifiants stables (id=...) et attribut data-statut pour les tests Robot Framework (étape 5).
+     Règle de sécurité conservée : on écrit TOUJOURS le texte avec textContent, jamais innerHTML (anti-XSS). -->
 <html lang="fr">
 <head>
-    <!-- Encodage des caractères : indispensable pour les accents. -->
     <meta charset="utf-8">
-    <!-- Adapte la page à la largeur de l'écran (téléphone, ordinateur). -->
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Collector – démo article-service</title>
+    <title>Collector – démo mise en vente avec contrôle automatique</title>
     <style>
-        /* Le style est volontairement simple : la démo sert à montrer le fonctionnement, pas le design. */
+        /* ---------- Couleurs réutilisées partout (variables CSS) ---------- */
+        :root {
+            --bleu: #1f3a5f;
+            --vert: #137a3a;    --vert-fond: #e6f6ec;
+            --rouge: #c0262d;   --rouge-fond: #fdecec;
+            --orange: #a35200;  --orange-fond: #fff1e0;
+            --gris: #5b6068;    --gris-fond: #eef0f3;
+        }
         body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #16181b; }
-        header { background: #1f3a5f; color: white; padding: 16px 24px; }
+        header { background: var(--bleu); color: white; padding: 16px 24px; }
         header h1 { margin: 0; font-size: 24px; }
         header p { margin: 4px 0 0; opacity: .85; }
         main { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 20px 24px; max-width: 1200px; margin: 0 auto; }
         @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+        .colonne { display: flex; flex-direction: column; gap: 20px; }
         section { background: white; border-radius: 12px; padding: 16px 20px; }
         h2 { margin-top: 0; font-size: 20px; }
         label { display: block; font-weight: 600; margin-top: 12px; }
         input, textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border: 1px solid #b9bec6; border-radius: 6px; }
         textarea { min-height: 90px; }
-        button { margin-top: 14px; font: inherit; font-weight: 600; padding: 10px 18px; border: 0; border-radius: 8px; background: #1f3a5f; color: white; cursor: pointer; }
-        .erreur-champ { color: #c0262d; font-size: 14px; min-height: 18px; }
-        .message { margin-top: 12px; padding: 10px 12px; border-radius: 8px; display: none; }
-        .message.ok { display: block; background: #e6f6ec; color: #137a3a; }
-        .message.ko { display: block; background: #fdecec; color: #c0262d; }
-        ul { list-style: none; padding: 0; margin: 0; }
-        li { border-bottom: 1px solid #e3e5e8; padding: 10px 0; }
-        li .titre { font-weight: 600; }
-        li .prix { float: right; font-weight: 600; color: #1f3a5f; }
-        li .desc { color: #5b6068; font-size: 14px; }
-        .vide { color: #5b6068; font-style: italic; }
-        /* Le panneau "coulisses" occupe toute la largeur sous les deux colonnes. */
+        button { font: inherit; font-weight: 600; padding: 10px 18px; border: 0; border-radius: 8px; background: var(--bleu); color: white; cursor: pointer; }
+        button:disabled { opacity: .6; cursor: wait; }
+        #bouton-envoyer { margin-top: 14px; }
+        .erreur-champ { color: var(--rouge); font-size: 14px; min-height: 18px; }
+
+        /* ---------- Boutons de scénarios ---------- */
+        .scenarios { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 4px; }
+        .scenarios span { color: var(--gris); font-size: 14px; }
+        .scenarios button { background: var(--gris-fond); color: var(--bleu); padding: 6px 12px; font-size: 14px; }
+
+        /* ---------- Message de résultat : une couleur par statut ---------- */
+        #resultat { margin-top: 14px; padding: 12px 14px; border-radius: 8px; border-left: 6px solid; display: none; }
+        #resultat.PUBLIE     { display: block; background: var(--vert-fond);   border-color: var(--vert);   color: var(--vert); }
+        #resultat.REJETE     { display: block; background: var(--rouge-fond);  border-color: var(--rouge);  color: var(--rouge); }
+        #resultat.EN_ATTENTE { display: block; background: var(--orange-fond); border-color: var(--orange); color: var(--orange); }
+        #resultat.INVALIDE   { display: block; background: var(--rouge-fond);  border-color: var(--rouge);  color: var(--rouge); }
+        #resultat.ERREUR     { display: block; background: var(--gris-fond);   border-color: var(--gris);   color: var(--gris); }
+        #resultat strong { display: block; font-size: 17px; margin-bottom: 2px; }
+
+        /* ---------- Badges de statut (listes) ---------- */
+        .badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-right: 6px; }
+        .badge.PUBLIE     { background: var(--vert-fond);   color: var(--vert); }
+        .badge.REJETE     { background: var(--rouge-fond);  color: var(--rouge); }
+        .badge.EN_ATTENTE { background: var(--orange-fond); color: var(--orange); }
+
+        /* ---------- Schéma "Ce qui s'est passé" ---------- */
+        #parcours { list-style: none; padding: 0; margin: 0; counter-reset: etape; }
+        #parcours li { position: relative; padding: 8px 10px 8px 40px; margin-bottom: 6px; border-radius: 8px; background: var(--gris-fond); color: var(--gris); border-bottom: 0; }
+        #parcours li::before { counter-increment: etape; content: counter(etape); position: absolute; left: 10px; top: 8px;
+                               width: 20px; height: 20px; border-radius: 50%; background: #c9ced6; color: white; font-size: 13px; text-align: center; line-height: 20px; }
+        #parcours li.fait   { background: #e8eef6; color: #16181b; }
+        #parcours li.fait::before { background: var(--bleu); }
+        #parcours li.saute  { opacity: .45; text-decoration: line-through; }
+        #parcours li.cle.PUBLIE     { background: var(--vert-fond);   color: var(--vert);   font-weight: 600; }
+        #parcours li.cle.REJETE     { background: var(--rouge-fond);  color: var(--rouge);  font-weight: 600; }
+        #parcours li.cle.EN_ATTENTE { background: var(--orange-fond); color: var(--orange); font-weight: 600; }
+        #parcours li.cle.INVALIDE   { background: var(--rouge-fond);  color: var(--rouge);  font-weight: 600; }
+        .aide { color: var(--gris); font-size: 14px; margin: 0 0 10px; }
+
+        /* ---------- Listes d'articles ---------- */
+        ul.articles { list-style: none; padding: 0; margin: 0; }
+        ul.articles li { border-bottom: 1px solid #e3e5e8; padding: 10px 0; }
+        ul.articles li:last-child { border-bottom: 0; }
+        .titre { font-weight: 600; }
+        .prix { float: right; font-weight: 600; color: var(--bleu); }
+        .desc, .motif { color: var(--gris); font-size: 14px; }
+        .vide { color: var(--gris); font-style: italic; }
+
+        /* ---------- Coulisses ---------- */
         #coulisses { grid-column: 1 / -1; background: #16181b; color: #e6e8eb; }
         #coulisses h2 { color: white; }
         #journal { font-family: ui-monospace, monospace; font-size: 13px; white-space: pre-wrap; max-height: 360px; overflow: auto; }
@@ -44,90 +92,238 @@
 <body>
 
 <header>
-    <h1>Collector – mise en vente d'un article</h1>
-    <p>Démo du POC : cette page appelle l'API d'article-service (POST et GET /articles).</p>
+    <h1>Collector – mise en vente avec contrôle automatique</h1>
+    <p>Démo du POC : la page appelle article-service (:8080), qui fait contrôler chaque annonce par moderation-service (:8081).</p>
 </header>
 
 <main>
-    <!-- Colonne de gauche : le formulaire du vendeur (US-01). -->
-    <section>
-        <h2>Mettre un article en vente</h2>
-        <!-- novalidate : on désactive la vérification du navigateur, pour voir les erreurs 400 renvoyées par l'API.
-             (Dans une vraie application on garderait les deux : le navigateur aide l'utilisateur,
-              mais c'est TOUJOURS le serveur qui a le dernier mot, car un pirate peut contourner le navigateur.) -->
-        <form id="formulaire" novalidate>
-            <label for="titre">Titre</label>
-            <input id="titre" name="titre" placeholder="Carte Pikachu 1999">
-            <!-- Zone où s'affichera l'erreur renvoyée par l'API pour ce champ. -->
-            <div class="erreur-champ" id="erreur-titre"></div>
+    <!-- ===================== Colonne de gauche : le vendeur ===================== -->
+    <div class="colonne">
+        <section>
+            <h2>Mettre un article en vente</h2>
 
-            <label for="description">Description</label>
-            <textarea id="description" name="description" placeholder="Carte holographique, très bon état"></textarea>
-            <div class="erreur-champ" id="erreur-description"></div>
+            <!-- Scénarios prêts à l'emploi : un clic remplit le formulaire (n'envoie rien). -->
+            <div class="scenarios">
+                <span>Remplir :</span>
+                <button type="button" id="scenario-marie">Marie (propre)</button>
+                <button type="button" id="scenario-paul">Paul (téléphone)</button>
+                <button type="button" id="scenario-julie">Julie (75 000 €)</button>
+                <button type="button" id="scenario-invalide">Invalide</button>
+            </div>
 
-            <label for="prix">Prix (€)</label>
-            <input id="prix" name="prix" type="number" step="0.01" placeholder="120.00">
-            <div class="erreur-champ" id="erreur-prix"></div>
+            <!-- novalidate : on laisse le serveur répondre 400, pour montrer la validation côté API. -->
+            <form id="formulaire" novalidate>
+                <label for="titre">Titre</label>
+                <input id="titre" name="titre" placeholder="Carte Pikachu 1999">
+                <div class="erreur-champ" id="erreur-titre"></div>
 
-            <button type="submit">Mettre en vente</button>
-        </form>
-        <!-- Message de résultat global (vert si créé, rouge si erreur). -->
-        <div class="message" id="message"></div>
-    </section>
+                <label for="description">Description</label>
+                <textarea id="description" name="description" placeholder="Carte holographique, très bon état"></textarea>
+                <div class="erreur-champ" id="erreur-description"></div>
 
-    <!-- Colonne de droite : ce que voit un visiteur (US-02). -->
-    <section>
-        <h2>Articles en vente</h2>
-        <ul id="liste"></ul>
-    </section>
+                <label for="prix">Prix (€)</label>
+                <input id="prix" name="prix" type="number" step="0.01" placeholder="120.00">
+                <div class="erreur-champ" id="erreur-prix"></div>
 
-    <!-- En bas : les "coulisses", pour comprendre ce qui circule entre la page et le serveur. -->
+                <button type="submit" id="bouton-envoyer">Mettre en vente</button>
+            </form>
+
+            <!-- Résultat : sa classe CSS (PUBLIE, REJETE, EN_ATTENTE, INVALIDE, ERREUR) choisit la couleur.
+                 data-statut : même valeur, lisible facilement par un test Robot Framework.
+                 role="status" : un lecteur d'écran annonce le message quand il change (accessibilité). -->
+            <div id="resultat" role="status" data-statut="">
+                <strong id="resultat-titre"></strong>
+                <span id="resultat-detail"></span>
+            </div>
+        </section>
+
+        <section>
+            <h2>Ce qui s'est passé</h2>
+            <p class="aide">Le parcours de la dernière annonce envoyée, de la page jusqu'à la base de données.</p>
+            <ol id="parcours">
+                <li id="etape-1">La page envoie l'annonce à article-service (POST /articles)</li>
+                <li id="etape-2">article-service vérifie le formulaire (titre, description, prix)</li>
+                <li id="etape-3">article-service demande l'avis de moderation-service (POST /verifications)</li>
+                <li id="etape-4">moderation-service rend son verdict</li>
+                <li id="etape-5">article-service enregistre l'article avec son statut</li>
+            </ol>
+        </section>
+    </div>
+
+    <!-- ===================== Colonne de droite : ce qu'on voit ===================== -->
+    <div class="colonne">
+        <section>
+            <h2>Articles en vente <span class="badge PUBLIE">PUBLIE</span></h2>
+            <p class="aide">Ce que voit n'importe quel visiteur : uniquement les articles publiés.</p>
+            <ul class="articles" id="liste"></ul>
+        </section>
+
+        <section>
+            <h2>Mes annonces envoyées</h2>
+            <p class="aide">Ce que voit le vendeur : toutes ses annonces de cette session, avec la décision de la modération.</p>
+            <ul class="articles" id="mes-annonces">
+                <li class="vide">Aucune annonce envoyée depuis l'ouverture de la page.</li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- ===================== En bas : les coulisses ===================== -->
     <section id="coulisses">
-        <h2>Coulisses : les échanges avec le serveur</h2>
+        <h2>Coulisses : les échanges entre la page et article-service</h2>
         <div id="journal"></div>
     </section>
 </main>
 
 <script>
-    // ------------------------------------------------------------------------------------------
+    // ==========================================================================================
     // 1. Petits outils
-    // ------------------------------------------------------------------------------------------
+    // ==========================================================================================
 
-    // Raccourci pour retrouver un élément de la page par son id.
+    // Raccourci pour retrouver un élément par son id.
     const $ = (id) => document.getElementById(id);
 
-    // Formate un nombre en euros à la française : 120 -> "120,00 €".
+    // 120 -> "120,00 €"
     const enEuros = (n) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n);
 
-    /**
-     * Ajoute une ligne dans le panneau "coulisses" : ce que la page a envoyé et ce que le serveur a répondu.
-     * On utilise textContent (et jamais innerHTML) : le texte est affiché tel quel, aucun code ne peut s'exécuter.
-     */
+    // Libellés en français pour chaque statut (ce qu'on affiche à l'écran).
+    const LIBELLES = {
+        PUBLIE: 'Publié',
+        REJETE: 'Rejeté',
+        EN_ATTENTE: 'En attente de vérification'
+    };
+
+    // Le verdict de moderation-service qui correspond à chaque statut (pour le schéma "Ce qui s'est passé").
+    const VERDICTS = { PUBLIE: 'ACCEPTE', REJETE: 'REJETE', EN_ATTENTE: 'SIGNALE' };
+
+    // Fabrique un petit badge coloré <span class="badge STATUT">STATUT</span>.
+    function badge(statut) {
+        const span = document.createElement('span');
+        span.className = 'badge ' + statut;
+        span.textContent = statut;
+        return span;
+    }
+
+    // Ajoute une ligne dans les coulisses (toujours avec textContent : anti-XSS).
     function noterEchange(methode, url, envoye, statut, recu) {
         const bloc = document.createElement('div');
         bloc.className = 'requete';
         bloc.textContent =
             '→ ' + methode + ' ' + url + (envoye ? '\n  envoyé : ' + envoye : '') +
             '\n← ' + statut + '\n  reçu : ' + JSON.stringify(recu, null, 2);
-        // prepend : la requête la plus récente apparaît en haut.
         $('journal').prepend(bloc);
     }
 
-    // ------------------------------------------------------------------------------------------
-    // 2. Afficher la liste des articles publiés (GET /articles)
-    // ------------------------------------------------------------------------------------------
+    // ==========================================================================================
+    // 2. Les scénarios de démo (remplissent le formulaire, n'envoient rien)
+    // ==========================================================================================
+
+    const SCENARIOS = {
+        marie:    { titre: 'Carte Pikachu 1999', description: 'Carte holographique, très bon état', prix: '120.00' },
+        paul:     { titre: 'Vinyle rare', description: 'Appelez-moi au 06 12 34 56 78', prix: '80' },
+        julie:    { titre: 'Montre de collection', description: "Montre suisse de 1960, boîte d'origine", prix: '75000' },
+        invalide: { titre: '', description: 'court', prix: '-5' }
+    };
+
+    // Pour chaque scénario, on branche son bouton : un clic copie les valeurs dans les champs.
+    for (const nom in SCENARIOS) {
+        $('scenario-' + nom).addEventListener('click', () => {
+            const s = SCENARIOS[nom];
+            $('titre').value = s.titre;
+            $('description').value = s.description;
+            $('prix').value = s.prix;
+        });
+    }
+
+    // ==========================================================================================
+    // 3. Affichage du résultat et du parcours
+    // ==========================================================================================
+
+    /**
+     * Affiche le message de résultat.
+     * @param classe   PUBLIE, REJETE, EN_ATTENTE, INVALIDE ou ERREUR (choisit la couleur)
+     * @param titre    la phrase en gras
+     * @param detail   la phrase d'explication
+     */
+    function afficherResultat(classe, titre, detail) {
+        $('resultat').className = classe;
+        $('resultat').dataset.statut = classe;   // -> attribut data-statut="..." (pour Robot Framework)
+        $('resultat-titre').textContent = titre;
+        $('resultat-detail').textContent = detail;
+    }
+
+    /**
+     * Met à jour le schéma "Ce qui s'est passé".
+     * @param derniere   numéro de la dernière étape réellement faite (1 à 5)
+     * @param cle        numéro de l'étape à mettre en couleur (là où la décision a été prise)
+     * @param classe     couleur de l'étape clé (PUBLIE, REJETE, EN_ATTENTE, INVALIDE)
+     * @param texteCle   texte à afficher sur l'étape clé (ex. "moderation-service répond : REJETE")
+     */
+    function afficherParcours(derniere, cle, classe, texteCle) {
+        const textesInitiaux = [
+            "La page envoie l'annonce à article-service (POST /articles)",
+            'article-service vérifie le formulaire (titre, description, prix)',
+            "article-service demande l'avis de moderation-service (POST /verifications)",
+            'moderation-service rend son verdict',
+            "article-service enregistre l'article avec son statut"
+        ];
+        for (let i = 1; i <= 5; i++) {
+            const li = $('etape-' + i);
+            li.textContent = textesInitiaux[i - 1];
+            // "fait" si l'étape a eu lieu, "saute" sinon (barrée).
+            li.className = i <= derniere ? 'fait' : 'saute';
+            if (i === cle) {
+                li.className = 'fait cle ' + classe;
+                li.textContent = texteCle;
+            }
+        }
+    }
+
+    // ==========================================================================================
+    // 4. "Mes annonces envoyées" (gardées en mémoire tant que la page est ouverte)
+    // ==========================================================================================
+
+    const mesAnnonces = [];
+
+    function ajouterAMesAnnonces(article) {
+        // unshift : la plus récente en premier.
+        mesAnnonces.unshift(article);
+        const liste = $('mes-annonces');
+        liste.replaceChildren();
+        for (const a of mesAnnonces) {
+            const li = document.createElement('li');
+            li.dataset.statut = a.statut;   // pour Robot Framework
+
+            const prix = document.createElement('span');
+            prix.className = 'prix';
+            prix.textContent = enEuros(a.prix);
+
+            const titre = document.createElement('div');
+            titre.className = 'titre';
+            titre.append(badge(a.statut), document.createTextNode(a.titre));   // createTextNode : texte brut, anti-XSS
+
+            li.append(prix, titre);
+
+            // Le motif n'existe que pour REJETE et EN_ATTENTE.
+            if (a.motif) {
+                const motif = document.createElement('div');
+                motif.className = 'motif';
+                motif.textContent = 'Motif : ' + a.motif;
+                li.append(motif);
+            }
+            liste.append(li);
+        }
+    }
+
+    // ==========================================================================================
+    // 5. Liste publique (GET /articles) : inchangée sur le fond
+    // ==========================================================================================
 
     async function chargerArticles() {
-        // fetch envoie une requête HTTP. Comme la page est servie par le même serveur,
-        // une adresse relative suffit : /articles = http://localhost:8080/articles
-        // "await" : on attend la réponse avant de continuer (la page ne se bloque pas pendant ce temps).
         const reponse = await fetch('/articles');
-        // On lit le corps de la réponse et on le transforme de JSON en objets JavaScript.
         const articles = await reponse.json();
         noterEchange('GET', '/articles', null, reponse.status, articles);
 
         const liste = $('liste');
-        // On vide la liste avant de la remplir à nouveau.
         liste.replaceChildren();
 
         if (articles.length === 0) {
@@ -138,7 +334,6 @@
             return;
         }
 
-        // Pour chaque article reçu, on fabrique une ligne <li>.
         for (const article of articles) {
             const li = document.createElement('li');
 
@@ -148,9 +343,7 @@
 
             const titre = document.createElement('div');
             titre.className = 'titre';
-            // SÉCURITÉ (US-09 CA4) : textContent affiche "<script>..." comme du texte, sans l'exécuter.
-            // Avec innerHTML, un vendeur malveillant pourrait injecter du code dans la page des visiteurs (faille XSS).
-            titre.textContent = article.titre;
+            titre.textContent = article.titre;            // SÉCURITÉ : textContent, jamais innerHTML
 
             const desc = document.createElement('div');
             desc.className = 'desc';
@@ -161,69 +354,83 @@
         }
     }
 
-    // ------------------------------------------------------------------------------------------
-    // 3. Envoyer le formulaire (POST /articles)
-    // ------------------------------------------------------------------------------------------
+    // ==========================================================================================
+    // 6. Envoi du formulaire (POST /articles)
+    // ==========================================================================================
 
     $('formulaire').addEventListener('submit', async (evenement) => {
-        // Par défaut, un formulaire recharge la page en l'envoyant : on l'en empêche,
-        // car c'est notre JavaScript qui envoie les données, en JSON.
         evenement.preventDefault();
 
-        // On efface les anciens messages.
+        // On efface les anciennes erreurs sous les champs.
         for (const champ of ['titre', 'description', 'prix']) {
             $('erreur-' + champ).textContent = '';
         }
-        $('message').className = 'message';
 
-        // On construit le "bon de commande" : exactement les 3 champs de ArticleRequest côté Java.
+        // Le "bon de commande" : exactement les 3 champs de ArticleRequest côté Java.
         const prixSaisi = $('prix').value;
-        const bonDeCommande = {
+        const corps = JSON.stringify({
             titre: $('titre').value,
             description: $('description').value,
-            // Prix vide -> null (le serveur répondra "le prix est obligatoire").
             prix: prixSaisi === '' ? null : Number(prixSaisi)
-        };
-        const corps = JSON.stringify(bonDeCommande);
-
-        // Envoi de la requête POST avec le JSON dans le corps.
-        const reponse = await fetch('/articles', {
-            method: 'POST',
-            // On prévient le serveur que le corps est du JSON (sinon : erreur 415).
-            headers: { 'Content-Type': 'application/json' },
-            body: corps
         });
-        const resultat = await reponse.json();
-        noterEchange('POST', '/articles', corps, reponse.status, resultat);
 
-        if (reponse.status === 201) {
-            // 201 Created : l'article est enregistré. On affiche son statut décidé par la modération.
-            $('message').className = 'message ok';
-            $('message').textContent = 'Article créé (id ' + resultat.id + '), statut : ' + resultat.statut
-                + (resultat.motif ? ' – motif : ' + resultat.motif : '');
-            $('formulaire').reset();
-            // On recharge la liste : l'article apparaît s'il est PUBLIE.
-            chargerArticles();
-        } else if (reponse.status === 400) {
-            // 400 : données invalides. Le ProblemDetail contient "erreurs" : { "titre": "...", "prix": "..." }
-            $('message').className = 'message ko';
-            $('message').textContent = resultat.title + ' : ' + resultat.detail;
-            // On affiche chaque message sous le bon champ (US-09 CA3).
-            const erreurs = resultat.erreurs || {};
-            for (const champ in erreurs) {
-                const zone = $('erreur-' + champ);
-                if (zone) zone.textContent = erreurs[champ];
+        // On désactive le bouton pendant l'envoi (évite les doubles clics = doubles annonces).
+        $('bouton-envoyer').disabled = true;
+        try {
+            const reponse = await fetch('/articles', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: corps
+            });
+            const resultat = await reponse.json();
+            noterEchange('POST', '/articles', corps, reponse.status, resultat);
+
+            if (reponse.status === 201) {
+                // L'article est enregistré ; son statut dépend du verdict de moderation-service.
+                const statut = resultat.statut;
+                const motif = resultat.motif ? ' – motif : ' + resultat.motif : '';
+                const explications = {
+                    PUBLIE: 'Votre annonce est visible par tous les visiteurs.',
+                    REJETE: 'Votre annonce ne sera pas publiée' + motif + '. Les échanges doivent passer par Collector.',
+                    EN_ATTENTE: 'Votre annonce sera vérifiée par un administrateur avant publication' + motif + '.'
+                };
+                afficherResultat(statut, LIBELLES[statut] + ' (article n° ' + resultat.id + ')', explications[statut]);
+                // Cas particulier : moderation-service n'a pas répondu (arrêté, trop lent...) => fail closed.
+                const texteVerdict = resultat.motif === 'modération indisponible'
+                    ? 'moderation-service ne répond pas → par sécurité, statut ' + statut + ' (fail closed)'
+                    : 'moderation-service répond : ' + VERDICTS[statut] + (resultat.motif ? ' (' + resultat.motif + ')' : '')
+                      + ' → statut ' + statut;
+                afficherParcours(5, 4, statut, texteVerdict);
+                ajouterAMesAnnonces(resultat);
+                $('formulaire').reset();
+                chargerArticles();
+
+            } else if (reponse.status === 400) {
+                // Formulaire mal rempli : article-service refuse AVANT d'appeler moderation-service.
+                afficherResultat('INVALIDE', 'Formulaire à corriger', resultat.detail || 'Données invalides');
+                afficherParcours(2, 2, 'INVALIDE',
+                    'article-service refuse le formulaire (400) : moderation-service n\'est pas appelé');
+                const erreurs = resultat.erreurs || {};
+                for (const champ in erreurs) {
+                    const zone = $('erreur-' + champ);
+                    if (zone) zone.textContent = erreurs[champ];
+                }
+
+            } else {
+                afficherResultat('ERREUR', 'Erreur inattendue', 'Code HTTP ' + reponse.status);
             }
-        } else {
-            // Tout autre cas (500...) : message générique.
-            $('message').className = 'message ko';
-            $('message').textContent = 'Erreur inattendue (code ' + reponse.status + ')';
+        } catch (e) {
+            // article-service lui-même ne répond pas (arrêté ?).
+            afficherResultat('ERREUR', 'Serveur injoignable', 'article-service ne répond pas : est-il démarré sur le port 8080 ?');
+        } finally {
+            // finally : exécuté dans tous les cas, succès ou erreur.
+            $('bouton-envoyer').disabled = false;
         }
     });
 
-    // ------------------------------------------------------------------------------------------
-    // 4. Au chargement de la page : on affiche tout de suite la liste.
-    // ------------------------------------------------------------------------------------------
+    // ==========================================================================================
+    // 7. Au chargement : on affiche la liste publique.
+    // ==========================================================================================
     chargerArticles();
 </script>
 </body>
