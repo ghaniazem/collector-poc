@@ -1,11 +1,13 @@
 # =====================================================================================
-# Chaîne d'intégration continue (CI) du POC Collector – étape 6, morceau 1
+# Chaîne d'intégration continue (CI) du POC Collector – étape 6, version du morceau 3
 # Emplacement OBLIGATOIRE : .github/workflows/ci.yml à la RACINE du dépôt collector-poc.
 # GitHub lit automatiquement tous les fichiers .yml de ce dossier : pas d'inscription à faire.
 #
 # Ce que fait ce fichier : à chaque push ou pull request sur main, GitHub loue une machine
 # Linux neuve, récupère le code, installe Java 17, puis compile et lance TOUS les tests
 # JUnit de article-service ET de moderation-service. Si un seul test échoue : croix rouge.
+# NOUVEAU (morceau 3) : JaCoCo mesure la couverture pendant les tests (seuil minimal),
+# puis un 2e job envoie le code, les classes compilées et la couverture à SonarCloud.
 #
 # YAML : l'indentation (les espaces en début de ligne) fait partie de la syntaxe.
 # Toujours 2 espaces, JAMAIS de tabulation. Une ligne qui commence par # est un commentaire.
@@ -107,8 +109,8 @@ jobs:
       #   ./mvnw  : le Maven Wrapper du service (pas besoin d'installer Maven sur la machine)
       #   -B      : mode "batch", sans couleurs ni questions (adapté à une machine sans écran)
       #   -ntp    : n'affiche pas les milliers de lignes "Downloading..." (journal lisible)
-      #   verify  : compile + lance les tests + vérifications de fin (JaCoCo s'y branchera au morceau 3)
-      # Si un test échoue, Maven renvoie une erreur -> l'étape est rouge -> le job est rouge.
+      #   verify  : compile + lance les tests + JaCoCo (rapport de couverture + contrôle du seuil)
+      # Si un test échoue OU si la couverture est sous le seuil : erreur -> étape rouge -> job rouge.
       - name: Compiler et lancer les tests
         run: ./mvnw -B -ntp verify
 
@@ -126,3 +128,65 @@ jobs:
           path: services/${{ matrix.service }}/target/surefire-reports/
           # Conservés 14 jours puis supprimés automatiquement (place limitée).
           retention-days: 14
+
+      # Étape 5 (NOUVEAU, morceau 3) : passer le relais au job "qualite".
+      # Chaque job a sa propre machine : le job SonarCloud ne voit PAS le dossier target/ d'ici.
+      # On met donc dans un artefact ce dont SonarCloud a besoin :
+      #   classes/       : le code compilé (.class) -> obligatoire pour analyser du Java
+      #   test-classes/  : les tests compilés
+      #   site/jacoco/   : la couverture (jacoco.xml pour SonarCloud, index.html pour toi)
+      - name: Garder la compilation et la couverture
+        # always() : le rapport de couverture HTML reste téléchargeable même si le seuil n'est pas atteint.
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: analyse-${{ matrix.service }}
+          # "|" = plusieurs lignes, un chemin par ligne.
+          path: |
+            services/${{ matrix.service }}/target/classes/
+            services/${{ matrix.service }}/target/test-classes/
+            services/${{ matrix.service }}/target/site/jacoco/
+          retention-days: 7
+
+  # =================================================================================
+  # Job 2 (NOUVEAU, morceau 3) : l'analyse de qualité par SonarCloud.
+  # Un SEUL job pour les 2 services : SonarCloud a un seul projet "collector-poc".
+  # =================================================================================
+  qualite:
+    name: Qualité (SonarCloud)
+    # needs : ce job attend que les 2 jobs "tests-java" de la matrice soient VERTS.
+    # Inutile d'analyser la qualité d'un code dont les tests échouent.
+    needs: tests-java
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      # Récupérer le code source (SonarCloud lit les fichiers .java eux-mêmes).
+      - name: Récupérer le code (historique complet)
+        uses: actions/checkout@v7
+        with:
+          # 0 = TOUT l'historique Git (par défaut, seulement le dernier commit).
+          # SonarCloud en a besoin pour savoir quelles lignes sont du "nouveau code" et qui les a écrites.
+          fetch-depth: 0
+
+      # Rapporter les résultats du job 1, chacun à sa place d'origine (target/ de chaque service).
+      - name: Récupérer la compilation d'article-service
+        uses: actions/download-artifact@v8
+        with:
+          name: analyse-article-service
+          path: services/article-service/target
+
+      - name: Récupérer la compilation de moderation-service
+        uses: actions/download-artifact@v8
+        with:
+          name: analyse-moderation-service
+          path: services/moderation-service/target
+
+      # L'analyse elle-même. L'action officielle de SonarSource télécharge le "scanner",
+      # lit le fichier sonar-project.properties à la racine du dépôt, et envoie tout à sonarcloud.io.
+      - name: Analyse SonarCloud
+        uses: SonarSource/sonarqube-scan-action@v8
+        env:
+          # La clé d'accès à SonarCloud, rangée dans le COFFRE-FORT de GitHub (Settings > Secrets).
+          # Elle n'est jamais écrite dans le code, et GitHub la masque (***) dans les journaux.
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
