@@ -66,6 +66,64 @@
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
 			</plugin>
+			<plugin>
+				<!-- Identité du plugin sur Maven Central (comme une dépendance). -->
+				<groupId>org.jacoco</groupId>
+				<artifactId>jacoco-maven-plugin</artifactId>
+				<!-- Version obligatoire ici : Spring Boot ne la fixe pas pour nous. -->
+				<version>0.8.16</version>
+				<executions>
+
+					<!-- 1) AVANT les tests : JaCoCo installe un "compteur" (agent Java)
+                            qui note chaque ligne exécutée pendant les tests.
+                            Pas de <phase> : "prepare-agent" se branche tout seul avant les tests. -->
+					<execution>
+						<id>preparer-agent</id>
+						<goals>
+							<goal>prepare-agent</goal>
+						</goals>
+					</execution>
+
+					<!-- 2) APRÈS les tests (phase "verify") : JaCoCo transforme les mesures en rapports
+                            target/site/jacoco/index.html  -> à ouvrir dans le navigateur (pour toi)
+                            target/site/jacoco/jacoco.xml   -> lu par SonarCloud (pour la machine) -->
+					<execution>
+						<id>rapport</id>
+						<phase>verify</phase>
+						<goals>
+							<goal>report</goal>
+						</goals>
+					</execution>
+
+					<!-- 3) LA BARRIÈRE (quality gate locale) : si la couverture est sous le seuil,
+                            "mvnw verify" ÉCHOUE -> la CI devient rouge -> la PR est bloquée. -->
+					<execution>
+						<id>verifier-seuil</id>
+						<phase>verify</phase>
+						<goals>
+							<goal>check</goal>
+						</goals>
+						<configuration>
+							<rules>
+								<rule>
+									<!-- BUNDLE = le service entier (pas classe par classe). -->
+									<element>BUNDLE</element>
+									<limits>
+										<limit>
+											<!-- On compte les LIGNES de code... -->
+											<counter>LINE</counter>
+											<!-- ...sous forme de proportion couverte (0.70 = 70 %). -->
+											<value>COVEREDRATIO</value>
+											<!-- Seuil minimal. À ajuster après ta 1re mesure (section 2). -->
+											<minimum>0.70</minimum>
+										</limit>
+									</limits>
+								</rule>
+							</rules>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
 		</plugins>
 	</build>
 
