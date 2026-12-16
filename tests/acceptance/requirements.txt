@@ -1,0 +1,12 @@
+# Liste des bibliothèques Python nécessaires aux tests d'acceptation.
+# Les versions sont figées (==) : ton PC et la future CI GitHub Actions
+# installeront EXACTEMENT les mêmes versions, donc les mêmes résultats.
+
+# Le moteur : lit les fichiers .robot, lance les tests, produit report.html et log.html
+robotframework==7.5.1
+
+# Pilote un vrai navigateur (Chrome) : ouvrir une page, cliquer, lire un texte
+robotframework-seleniumlibrary==6.9.0
+
+# Appelle une API HTTP directement (GET, POST...) sans navigateur
+robotframework-requests==0.9.7

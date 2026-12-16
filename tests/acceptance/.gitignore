@@ -1,0 +1,5 @@
+# La boîte à outils Python : lourde, propre à chaque PC, recréée avec "pip install -r requirements.txt"
+.venv/
+
+# Les rapports générés à chaque lancement (report.html, log.html, output.xml, captures)
+resultats/
