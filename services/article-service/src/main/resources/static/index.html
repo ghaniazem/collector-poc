@@ -80,6 +80,8 @@
         .titre { font-weight: 600; }
         .prix { float: right; font-weight: 600; color: var(--bleu); }
         .desc, .motif { color: var(--gris); font-size: 14px; }
+        /* Date et heure sous chaque article : petit texte gris en italique. */
+        .date { color: var(--gris); font-size: 13px; font-style: italic; }
         .vide { color: var(--gris); font-style: italic; }
 
         /* ---------- Coulisses ---------- */
@@ -184,6 +186,30 @@
 
     // 120 -> "120,00 €"
     const enEuros = (n) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n);
+
+    /**
+     * Transforme la date envoyée par l'API en texte lisible.
+     * L'API envoie un "Instant" Java au format ISO, en heure UTC : "2026-12-16T09:37:09.123Z".
+     * new Date(...) le lit, puis toLocale...('fr-FR') l'affiche à l'HEURE DU NAVIGATEUR (Paris) :
+     * "2026-12-16T09:37:09Z" -> "16/12/2026 à 10:37".
+     * Si la date manque (ancienne version de l'API), on renvoie un texte vide au lieu de "Invalid Date".
+     */
+    function enDateHeure(iso) {
+        if (!iso) return '';
+        const d = new Date(iso);
+        const jour = d.toLocaleDateString('fr-FR');                                        // "16/12/2026"
+        const heure = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); // "10:37"
+        return jour + ' à ' + heure;
+    }
+
+    // Fabrique la petite ligne grise <div class="date">Publié le 16/12/2026 à 10:37</div>.
+    // "debut" = "Publié le" (liste publique) ou "Envoyé le" (Mes annonces).
+    function ligneDate(debut, iso) {
+        const div = document.createElement('div');
+        div.className = 'date';
+        div.textContent = debut + ' ' + enDateHeure(iso);   // textContent : anti-XSS, comme partout
+        return div;
+    }
 
     // Libellés en français pour chaque statut (ce qu'on affiche à l'écran).
     const LIBELLES = {
@@ -303,6 +329,9 @@
 
             li.append(prix, titre);
 
+            // NOUVEAU : date et heure d'envoi (champ dateCreation de ArticleResponse).
+            li.append(ligneDate('Envoyé le', a.dateCreation));
+
             // Le motif n'existe que pour REJETE et EN_ATTENTE.
             if (a.motif) {
                 const motif = document.createElement('div');
@@ -349,7 +378,9 @@
             desc.className = 'desc';
             desc.textContent = article.description;
 
-            li.append(prix, titre, desc);
+            // NOUVEAU : date et heure de publication. Pour un article PUBLIE, la modération est
+            // automatique et immédiate, donc la date de création EST la date de publication.
+            li.append(prix, titre, desc, ligneDate('Publié le', article.dateCreation));
             liste.append(li);
         }
     }
