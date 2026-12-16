@@ -1,0 +1,128 @@
+# =====================================================================================
+# Chaîne d'intégration continue (CI) du POC Collector – étape 6, morceau 1
+# Emplacement OBLIGATOIRE : .github/workflows/ci.yml à la RACINE du dépôt collector-poc.
+# GitHub lit automatiquement tous les fichiers .yml de ce dossier : pas d'inscription à faire.
+#
+# Ce que fait ce fichier : à chaque push ou pull request sur main, GitHub loue une machine
+# Linux neuve, récupère le code, installe Java 17, puis compile et lance TOUS les tests
+# JUnit de article-service ET de moderation-service. Si un seul test échoue : croix rouge.
+#
+# YAML : l'indentation (les espaces en début de ligne) fait partie de la syntaxe.
+# Toujours 2 espaces, JAMAIS de tabulation. Une ligne qui commence par # est un commentaire.
+# =====================================================================================
+
+# Nom affiché dans l'onglet "Actions" de GitHub et dans le badge du README.
+name: CI
+
+# ---------------------------------------------------------------------------------
+# "on" = les DÉCLENCHEURS : quand ce workflow doit-il se lancer ?
+# ---------------------------------------------------------------------------------
+on:
+  # 1) À chaque push (envoi de commits) sur la branche main.
+  push:
+    branches: [ main ]
+  # 2) À chaque pull request qui vise main : on teste la modification AVANT de la fusionner.
+  pull_request:
+    branches: [ main ]
+  # 3) À la main : ajoute un bouton "Run workflow" dans l'onglet Actions (pratique pour la démo).
+  workflow_dispatch:
+
+# ---------------------------------------------------------------------------------
+# Droits donnés au jeton automatique GITHUB_TOKEN pendant l'exécution.
+# Principe du MOINDRE PRIVILÈGE (DevSecOps) : ici on a seulement besoin de LIRE le code.
+# Par défaut GitHub peut donner plus de droits : on les restreint explicitement.
+# ---------------------------------------------------------------------------------
+permissions:
+  contents: read
+
+# ---------------------------------------------------------------------------------
+# Si tu pousses 2 fois de suite sur la même branche, l'exécution précédente (devenue
+# inutile) est annulée : on économise des minutes et on n'attend que le dernier résultat.
+# github.ref = la branche concernée (ex. refs/heads/main).
+# ---------------------------------------------------------------------------------
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# ---------------------------------------------------------------------------------
+# "jobs" = les TÂCHES. Chaque job tourne sur sa propre machine neuve (un "runner").
+# ---------------------------------------------------------------------------------
+jobs:
+
+  # Identifiant technique du job (sans espace ni accent). Il sert plus tard dans
+  # "needs:" et dans la protection de la branche main (morceau 2).
+  tests-java:
+
+    # Nom lisible affiché dans GitHub. ${{ matrix.service }} est remplacé par le nom du
+    # service (voir "matrix" plus bas) : on verra donc 2 lignes, une par service.
+    name: Build et tests (${{ matrix.service }})
+
+    # La machine louée : un Ubuntu récent fourni gratuitement par GitHub (dépôt public).
+    # Docker y est déjà installé : Testcontainers pourra lancer son PostgreSQL jetable.
+    runs-on: ubuntu-latest
+
+    # Garde-fou : si quelque chose bloque (test qui ne finit jamais), on coupe après 20 min.
+    timeout-minutes: 20
+
+    # "strategy.matrix" = la PHOTOCOPIEUSE : le même job est lancé une fois par valeur
+    # de la liste, en parallèle, sur 2 machines différentes.
+    strategy:
+      # fail-fast: false -> si article-service échoue, on laisse quand même finir
+      # moderation-service : on veut connaître l'état des DEUX services.
+      fail-fast: false
+      matrix:
+        # Noms des dossiers dans services/ (doivent être écrits EXACTEMENT pareil).
+        service: [ article-service, moderation-service ]
+
+    # Toutes les commandes "run:" de ce job s'exécutent dans le dossier du service.
+    # Équivalent d'un "cd services/article-service" avant chaque commande.
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+
+    # "steps" = les ÉTAPES du job, exécutées l'une après l'autre, de haut en bas.
+    # Une étape est soit une action toute faite ("uses:"), soit une commande ("run:").
+    steps:
+
+      # Étape 1 : la machine est vide, on y télécharge le code du dépôt (git clone).
+      # actions/checkout est une action officielle de GitHub ; @v7 = version majeure 7.
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      # Étape 2 : installer le même JDK que sur ton PC (Temurin 17).
+      - name: Installer Java 17 (Temurin)
+        uses: actions/setup-java@v6
+        with:
+          # Distribution Eclipse Temurin = la même que sur ton PC (17.0.15).
+          distribution: temurin
+          # Entre guillemets : sinon YAML pourrait le lire comme un nombre.
+          java-version: '17'
+          # Cache Maven : les dépendances (~150 Mo) téléchargées au 1er lancement sont gardées
+          # et réutilisées tant que le pom.xml ne change pas -> lancements suivants bien plus rapides.
+          cache: maven
+          # Le cache est calculé à partir du pom.xml DU service (il y en a un par service).
+          cache-dependency-path: services/${{ matrix.service }}/pom.xml
+
+      # Étape 3 : LE cœur de la CI. Même commande que .\mvnw.cmd chez toi, version Linux.
+      #   ./mvnw  : le Maven Wrapper du service (pas besoin d'installer Maven sur la machine)
+      #   -B      : mode "batch", sans couleurs ni questions (adapté à une machine sans écran)
+      #   -ntp    : n'affiche pas les milliers de lignes "Downloading..." (journal lisible)
+      #   verify  : compile + lance les tests + vérifications de fin (JaCoCo s'y branchera au morceau 3)
+      # Si un test échoue, Maven renvoie une erreur -> l'étape est rouge -> le job est rouge.
+      - name: Compiler et lancer les tests
+        run: ./mvnw -B -ntp verify
+
+      # Étape 4 : garder les rapports de tests (fichiers .txt et .xml créés par Maven Surefire)
+      # sous forme d'ARTEFACT téléchargeable depuis la page de l'exécution.
+      - name: Publier les rapports de tests
+        # always() : on publie les rapports MÊME si l'étape 3 a échoué.
+        # C'est justement quand c'est rouge qu'on a besoin de lire le détail !
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          # Nom de l'archive téléchargeable (un par service grâce à la matrice).
+          name: rapports-tests-${{ matrix.service }}
+          # Attention : "path" ne suit PAS working-directory, on écrit le chemin depuis la racine.
+          path: services/${{ matrix.service }}/target/surefire-reports/
+          # Conservés 14 jours puis supprimés automatiquement (place limitée).
+          retention-days: 14
