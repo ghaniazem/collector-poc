@@ -72,7 +72,7 @@ public class AnalyseurAnnonce {
 
         // compareTo : la bonne façon de comparer deux BigDecimal. Résultat > 0 = "prix est plus grand que prixMax".
         // "plus de 50 000 €" (backlog US-05 CA1) : donc 50 000 pile n'est PAS signalé.
-        if (prix != null && prix.compareTo(prixMax) > 0) {
+        if (prix != null && prix.compareTo(prixMax) >= 0) {
             return Decision.signaleePrix();
         }
 
