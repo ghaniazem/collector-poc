@@ -128,4 +128,33 @@ class ModerationHttpClientTest {
         assertThat(decision.verdict()).isEqualTo(Verdict.SIGNALE);
         assertThat(decision.motif()).isEqualTo(ModerationHttpClient.MOTIF_INDISPONIBLE);
     }
+    @Test
+    @DisplayName("Fail closed : réponse 200 SANS verdict -> SIGNALE, jamais publié")
+    void reponseSansVerdict_donneSignale() {
+        // Le faux serveur répond "200 OK" avec un JSON valide... mais sans le champ "verdict".
+        // Côté Java, decision n'est pas null, mais decision.verdict() vaut null : 2e moitié du "||".
+        serveur.expect(requestTo(URL))
+                .andRespond(withSuccess("{\"motif\":\"oubli du verdict\"}", MediaType.APPLICATION_JSON));
+
+        DecisionModeration decision = client.verifier("Carte Pikachu 1999",
+                "Carte holographique, tres bon etat", new BigDecimal("120"));
+
+        // On ne sait pas ce que moderation-service a décidé : donc on ne publie pas.
+        assertThat(decision.verdict()).isEqualTo(Verdict.SIGNALE);
+        assertThat(decision.motif()).isEqualTo(ModerationHttpClient.MOTIF_INDISPONIBLE);
+    }
+
+    @Test
+    @DisplayName("Fail closed : réponse 200 avec un corps VIDE -> SIGNALE, jamais publié")
+    void reponseVide_donneSignale() {
+        // withSuccess() sans contenu : "200 OK" mais rien dedans.
+        // Côté Java, decision vaut null : 1re moitié du "||".
+        serveur.expect(requestTo(URL)).andRespond(withSuccess());
+
+        DecisionModeration decision = client.verifier("Carte Pikachu 1999",
+                "Carte holographique, tres bon etat", new BigDecimal("120"));
+
+        assertThat(decision.verdict()).isEqualTo(Verdict.SIGNALE);
+        assertThat(decision.motif()).isEqualTo(ModerationHttpClient.MOTIF_INDISPONIBLE);
+    }
 }
