@@ -224,7 +224,7 @@ jobs:
       # L'analyse elle-même. L'action officielle de SonarSource télécharge le "scanner",
       # lit le fichier sonar-project.properties à la racine du dépôt, et envoie tout à sonarcloud.io.
       - name: Analyse SonarCloud
-        uses: SonarSource/sonarqube-scan-action@v8
+        uses: SonarSource/sonarqube-scan-action@v9
         env:
           # La clé d'accès à SonarCloud, rangée dans le COFFRE-FORT de GitHub (Settings > Secrets).
           # Elle n'est jamais écrite dans le code, et GitHub la masque (***) dans les journaux.
