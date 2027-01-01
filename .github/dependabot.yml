@@ -1,0 +1,79 @@
+# =====================================================================================
+# Dependabot : le "veilleur" des dépendances du POC Collector (étape 6, morceau 4)
+# Emplacement OBLIGATOIRE : .github/dependabot.yml (à côté du dossier workflows/, PAS dedans)
+#
+# Chaque lundi matin, GitHub compare les versions utilisées dans le projet aux dernières
+# versions publiées. S'il y a plus récent, il ouvre tout seul une PULL REQUEST de mise à jour.
+# Cette PR passe dans la chaîne CI comme les tiennes : tu ne fusionnes que si tout est vert.
+# =====================================================================================
+
+# Version du format de ce fichier (toujours 2).
+version: 2
+
+# La liste des "écosystèmes" (gestionnaires de dépendances) à surveiller.
+updates:
+
+  # ---------------------------------------------------------------------------------
+  # 1) Les dépendances Java (pom.xml) des 2 microservices.
+  # ---------------------------------------------------------------------------------
+  - package-ecosystem: "maven"
+    # Les dossiers qui contiennent un pom.xml (un par service).
+    directories:
+      - "/services/article-service"
+      - "/services/moderation-service"
+    schedule:
+      # Une fois par semaine, le lundi à 7 h (heure de Paris) : assez souvent pour la sécurité,
+      # pas trop pour ne pas être noyée sous les PR.
+      interval: "weekly"
+      day: "monday"
+      time: "07:00"
+      timezone: "Europe/Paris"
+    # Au maximum 5 PR Dependabot ouvertes en même temps pour Maven.
+    open-pull-requests-limit: 5
+    # Regroupe toutes les petites mises à jour (correctifs et nouvelles fonctions compatibles)
+    # dans UNE seule PR par semaine, au lieu d'une PR par bibliothèque.
+    # Les mises à jour MAJEURES (ex. Spring Boot 4 -> 5) restent seules : elles peuvent casser le code.
+    groups:
+      maven-mineures:
+        update-types:
+          - "minor"
+          - "patch"
+    # Préfixe des messages de commit créés par Dependabot (ex. "deps(maven): bump ...").
+    commit-message:
+      prefix: "deps(maven)"
+
+  # ---------------------------------------------------------------------------------
+  # 2) Les actions GitHub utilisées dans .github/workflows/ci.yml (checkout, setup-java...).
+  #    Elles aussi peuvent avoir des failles : on les met à jour comme le reste.
+  # ---------------------------------------------------------------------------------
+  - package-ecosystem: "github-actions"
+    # "/" = Dependabot va lire lui-même le dossier .github/workflows/.
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "07:00"
+      timezone: "Europe/Paris"
+    groups:
+      actions-github:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "deps(actions)"
+
+  # ---------------------------------------------------------------------------------
+  # 3) Les bibliothèques Python des tests Robot (tests/acceptance/requirements.txt).
+  # ---------------------------------------------------------------------------------
+  - package-ecosystem: "pip"
+    directory: "/tests/acceptance"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "07:00"
+      timezone: "Europe/Paris"
+    groups:
+      robot-framework:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "deps(robot)"
