@@ -1,5 +1,5 @@
 # =====================================================================================
-# Chaîne d'intégration continue (CI) du POC Collector – étape 6, version du morceau 3
+# Chaîne d'intégration continue (CI) du POC Collector – étape 6, version du morceau 4
 # Emplacement OBLIGATOIRE : .github/workflows/ci.yml à la RACINE du dépôt collector-poc.
 # GitHub lit automatiquement tous les fichiers .yml de ce dossier : pas d'inscription à faire.
 #
@@ -8,6 +8,8 @@
 # JUnit de article-service ET de moderation-service. Si un seul test échoue : croix rouge.
 # NOUVEAU (morceau 3) : JaCoCo mesure la couverture pendant les tests (seuil minimal),
 # puis un 2e job envoie le code, les classes compilées et la couverture à SonarCloud.
+# NOUVEAU (morceau 4) : un job "secrets" (Gitleaks) fouille tout l'historique Git à la
+# recherche de mots de passe, clés d'API ou jetons oubliés dans le code.
 #
 # YAML : l'indentation (les espaces en début de ligne) fait partie de la syntaxe.
 # Toujours 2 espaces, JAMAIS de tabulation. Une ligne qui commence par # est un commentaire.
@@ -50,6 +52,43 @@ concurrency:
 # "jobs" = les TÂCHES. Chaque job tourne sur sa propre machine neuve (un "runner").
 # ---------------------------------------------------------------------------------
 jobs:
+
+  # =================================================================================
+  # Job 0 (NOUVEAU, morceau 4) : la recherche de secrets avec Gitleaks.
+  # Il tourne EN PARALLÈLE des tests (pas de "needs") : il ne dépend pas de la compilation,
+  # et un secret qui fuit est le problème le plus urgent à connaître.
+  # =================================================================================
+  secrets:
+    name: Secrets (Gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Droits de CE job seulement (ils remplacent ceux du haut du fichier) :
+    #   contents: read       -> lire le code et l'historique
+    #   pull-requests: read  -> lister les commits d'une pull request (Gitleaks ne scanne que ceux-là)
+    permissions:
+      contents: read
+      pull-requests: read
+
+    steps:
+      # fetch-depth: 0 = TOUT l'historique. Indispensable : un mot de passe supprimé dans le
+      # dernier commit reste lisible dans les commits précédents ! Gitleaks les fouille tous.
+      - name: Récupérer le code (historique complet)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # L'action officielle de Gitleaks. Sur un push : scanne les nouveaux commits.
+      # Sur une pull request : scanne les commits de la PR. Au 1er lancement : tout l'historique.
+      # Si un secret est trouvé : job ROUGE + rapport (fichier SARIF) en artefact + résumé dans la page.
+      - name: Rechercher des secrets dans l'historique Git
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          # Jeton automatique de GitHub : permet à Gitleaks de lire la liste des commits d'une PR.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Pas de commentaire automatique sur la PR (il faudrait le droit d'ÉCRIRE : moindre privilège).
+          # Le résultat reste visible dans le job et dans son résumé.
+          GITLEAKS_ENABLE_COMMENTS: false
+          # Pas de GITLEAKS_LICENSE : inutile pour un dépôt de compte PERSONNEL (ghaniazem).
 
   # Identifiant technique du job (sans espace ni accent). Il sert plus tard dans
   # "needs:" et dans la protection de la branche main (morceau 2).
